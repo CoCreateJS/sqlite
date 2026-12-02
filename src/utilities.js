@@ -37,11 +37,11 @@ async function dbClient(data) {
 	const storageUrl = data.storageConfig?.databaseUrl || data.storageConfig?.url;
 
 	if (storageUrl) {
-		if (!organizations[data.organization_id]) {
-			organizations[data.organization_id] = {};
+		if (!organizations[data.organizationId]) {
+			organizations[data.organizationId] = {};
 		}
 		try {
-			if (!organizations[data.organization_id][storageUrl]) {
+			if (!organizations[data.organizationId][storageUrl]) {
 				const connectionPromise = (async () => {
 					let config = { url: storageUrl };
 
@@ -57,13 +57,13 @@ async function dbClient(data) {
 					return client;
 				})();
 
-				organizations[data.organization_id][storageUrl] = connectionPromise;
+				organizations[data.organizationId][storageUrl] = connectionPromise;
 			}
 
-			return await organizations[data.organization_id][storageUrl];
+			return await organizations[data.organizationId][storageUrl];
 		} catch (error) {
 			console.error(
-				`${data.organization_id}: Connection failed using @libsql/client`
+				`${data.organizationId}: Connection failed using @libsql/client`
 			);
 			errorHandler(data, error);
 			return { status: false };
@@ -78,15 +78,15 @@ async function dbClient(data) {
  * Global Event Listener: orgDeleted
  * Gracefully terminates active libSQL database connections and clears the local pool cache.
  */
-process.on("orgDeleted", (organization_id) => {
-	const orgPools = organizations[organization_id];
+process.on("orgDeleted", (organizationId) => {
+	const orgPools = organizations[organizationId];
 	if (orgPools) {
-		console.log(`[libSQL Utilities] Cleanup Scheduled: Initiating 5-second grace period for Org: ${organization_id}`);
+		console.log(`[libSQL Utilities] Cleanup Scheduled: Initiating 5-second grace period for Org: ${organizationId}`);
 		setTimeout(async () => {
-			const currentPools = organizations[organization_id];
+			const currentPools = organizations[organizationId];
 			if (!currentPools) return;
 
-			console.log(`[libSQL Utilities] Cleanup Executing: Closing connection clients for Org: ${organization_id}`);
+			console.log(`[libSQL Utilities] Cleanup Executing: Closing connection clients for Org: ${organizationId}`);
 			const dbList = Object.values(currentPools);
 
 			for (const dbPromise of dbList) {
@@ -96,12 +96,12 @@ process.on("orgDeleted", (organization_id) => {
 						db.close();
 					}
 				} catch (err) {
-					console.error(`[libSQL Utilities] Error closing connection for Org ${organization_id}:`, err);
+					console.error(`[libSQL Utilities] Error closing connection for Org ${organizationId}:`, err);
 				}
 			}
 
-			delete organizations[organization_id];
-			console.log(`[libSQL Utilities] Memory Cleared: Registry freed for Org: ${organization_id}`);
+			delete organizations[organizationId];
+			console.log(`[libSQL Utilities] Memory Cleared: Registry freed for Org: ${organizationId}`);
 		}, 5000);
 	}
 });
@@ -113,17 +113,17 @@ process.on("orgDeleted", (organization_id) => {
  */
 async function executeUpdateTransaction(db, arrayName, docId, rawUpdateInput, requestData) {
 	try {
-		const selectSql = `SELECT * FROM "${arrayName}" WHERE _id = ? AND organization_id = ?;`;
+		const selectSql = `SELECT * FROM "${arrayName}" WHERE _id = ? AND organizationId = ?;`;
 
 		// Run isolation transaction
 		const tx = await db.transaction("deferred");
 
-		const currentRecordRaw = await tx.execute({ sql: selectSql, args: [docId, requestData.organization_id] });
+		const currentRecordRaw = await tx.execute({ sql: selectSql, args: [docId, requestData.organizationId] });
 		let currentRecord = currentRecordRaw.rows.length > 0 ? parseSqlRow(currentRecordRaw.rows[0]) : null;
 
 		if (!currentRecord) {
 			if (requestData.upsert || rawUpdateInput.upsert || rawUpdateInput.$upsert) {
-				currentRecord = { _id: docId, organization_id: requestData.organization_id };
+				currentRecord = { _id: docId, organizationId: requestData.organizationId };
 			} else {
 				await tx.rollback();
 				return null;
@@ -132,14 +132,14 @@ async function executeUpdateTransaction(db, arrayName, docId, rawUpdateInput, re
 
 		const updated = {
 			on: new Date(requestData.timeStamp),
-			by: requestData.user_id || requestData.clientId
+			by: requestData.userId || requestData.clientId
 		};
 
 		const updatedPayload = applyMongoUpdate(currentRecord, rawUpdateInput);
 
 		const savePayload = { ...updatedPayload };
 		delete savePayload._id;
-		delete savePayload.organization_id;
+		delete savePayload.organizationId;
 		delete savePayload.created;
 		delete savePayload.updated;
 		delete savePayload.modified;
@@ -148,20 +148,20 @@ async function executeUpdateTransaction(db, arrayName, docId, rawUpdateInput, re
 			UPDATE "${arrayName}"
 			SET data = ?,
 			    updated = ?
-			WHERE _id = ? AND organization_id = ?;
+			WHERE _id = ? AND organizationId = ?;
 		`;
-		const updateParams = [JSON.stringify(savePayload), JSON.stringify(updated), docId, requestData.organization_id];
+		const updateParams = [JSON.stringify(savePayload), JSON.stringify(updated), docId, requestData.organizationId];
 
 		process.emit("usage", {
 			type: "egress",
 			data: { sql: updateSql, updateParams },
-			organization_id: requestData.organization_id
+			organizationId: requestData.organizationId
 		});
 
 		await tx.execute({ sql: updateSql, args: updateParams });
 		await tx.commit();
 
-		const finalRecordRaw = await db.execute({ sql: selectSql, args: [docId, requestData.organization_id] });
+		const finalRecordRaw = await db.execute({ sql: selectSql, args: [docId, requestData.organizationId] });
 		return parseSqlRow(finalRecordRaw.rows[0]);
 	} catch (error) {
 		throw error;
@@ -266,7 +266,7 @@ function applyMongoUpdate(record, updatePayload) {
  * @environment server
  */
 function compileFilterToSQL(filter, organizationId) {
-	let clauses = ["organization_id = ?"];
+	let clauses = ["organizationId = ?"];
 	let params = [organizationId];
 
 	if (filter && filter.query) {
@@ -290,7 +290,7 @@ function compileFilterToSQL(filter, organizationId) {
 				if (["$or", "$and"].includes(key)) continue;
 
 				let value = queryObj[key];
-				const targetField = ["_id", "organization_id"].includes(key)
+				const targetField = ["_id", "organizationId"].includes(key)
 					? `"${key}"`
 					: `json_extract(data, '$.${key}')`;
 
@@ -342,7 +342,7 @@ function parseSqlRow(row) {
 	const recordData = typeof row.data === "string" ? JSON.parse(row.data) : (row.data || {});
 	return {
 		_id: row._id,
-		organization_id: row.organization_id,
+		organizationId: row.organizationId,
 		created: typeof row.created === "string" ? JSON.parse(row.created) : row.created,
 		updated: typeof row.updated === "string" ? JSON.parse(row.updated) : row.updated,
 		...recordData

@@ -32,14 +32,14 @@ function database(method, data) {
 					process.emit("usage", {
 						type: "egress",
 						data: { sql },
-						organization_id: data.organization_id
+						organizationId: data.organizationId
 					});
 
 					const res = await db.execute(sql);
 					process.emit("usage", {
 						type: "ingress",
 						data: res.rows,
-						organization_id: data.organization_id
+						organizationId: data.organizationId
 					});
 
 					for (let row of res.rows) {
@@ -71,7 +71,7 @@ function database(method, data) {
 							process.emit("usage", {
 								type: "egress",
 								data: { sql },
-								organization_id: data.organization_id
+								organizationId: data.organizationId
 							});
 							await db.execute(sql);
 						}
