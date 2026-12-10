@@ -1,3 +1,10 @@
+## [3.0.1](https://github.com/CoCreateJS/sqlite/compare/v3.0.0...v3.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* update dependencies and release automation ([5069234](https://github.com/CoCreateJS/sqlite/commit/50692345613026b4118b0589052492745208a1cb))
+
 # [3.0.0](https://github.com/CoCreateJS/sqlite/compare/v2.0.2...v3.0.0) (2026-12-04)
 
 
